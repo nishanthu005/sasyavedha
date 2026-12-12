@@ -1,5 +1,7 @@
 #!/bin/bash
-echo "🌿 Starting AgroMind AI Frontend..."
+echo "Starting SasyaVedha Frontend..."
 cd "$(dirname "$0")/frontend"
-npm install
-npm start
+if [ ! -d "node_modules" ]; then
+  npm install
+fi
+BROWSER=none DANGEROUSLY_DISABLE_HOST_CHECK=true npm start

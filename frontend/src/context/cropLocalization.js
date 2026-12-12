@@ -9,6 +9,8 @@ const cropLabels = {
     Soybean: 'Soybean',
     Barley: 'Barley',
     Mustard: 'Mustard',
+    Potato: 'Potato',
+    Pepper: 'Pepper',
   },
   hi: {
     Rice: 'धान',
@@ -20,6 +22,8 @@ const cropLabels = {
     Soybean: 'सोयाबीन',
     Barley: 'जौ',
     Mustard: 'सरसों',
+    Potato: 'आलू',
+    Pepper: 'शिमला मिर्च',
   },
   mr: {
     Rice: 'तांदूळ',
@@ -31,6 +35,8 @@ const cropLabels = {
     Soybean: 'सोयाबीन',
     Barley: 'जव',
     Mustard: 'मोहरी',
+    Potato: 'बटाटा',
+    Pepper: 'ढोबळी मिरची',
   },
   ta: {
     Rice: 'நெல்',
@@ -42,6 +48,8 @@ const cropLabels = {
     Soybean: 'சோயாபீன்',
     Barley: 'பார்லி',
     Mustard: 'கடுகு',
+    Potato: 'உருளைக்கிழங்கு',
+    Pepper: 'குடைமிளகாய்',
   },
   te: {
     Rice: 'వరి',
@@ -53,6 +61,8 @@ const cropLabels = {
     Soybean: 'సోయాబీన్',
     Barley: 'బార్లీ',
     Mustard: 'ఆవాలు',
+    Potato: 'బంగాళదుంప',
+    Pepper: 'క్యాప్సికం',
   },
   kn: {
     Rice: 'ಭತ್ತ',
@@ -64,6 +74,8 @@ const cropLabels = {
     Soybean: 'ಸೋಯಾಬೀನ್',
     Barley: 'ಬಾರ್ಲಿ',
     Mustard: 'ಸಾಸಿವೆ',
+    Potato: 'ಆಲೂಗಡ್ಡೆ',
+    Pepper: 'ದೊಡ್ಡ ಮೆಣಸಿನಕಾಯಿ',
   },
 };
 

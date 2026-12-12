@@ -35,12 +35,14 @@ flask_session/
 # ML Model files (too large for git — store in cloud)
 models/*.pkl
 models/*.h5
+models/*.keras
 models/*.pt
 models/*.pth
 models/*.joblib
 models/*.bin
 *.pkl
 *.h5
+*.keras
 
 # Jupyter Notebooks checkpoints
 .ipynb_checkpoints/

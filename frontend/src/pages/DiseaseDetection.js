@@ -7,7 +7,7 @@ import { getCropLabel, getDiseaseLabel } from '../context/cropLocalization';
 import DiseaseAdvice from '../components/DiseaseAdvice';
 import { M3ErrorBanner, M3PageHero, ModuleLogsCard } from '../components/M3UI';
 
-const crops = ['Tomato', 'Rice', 'Wheat', 'Maize', 'Cotton'];
+const crops = ['Tomato', 'Potato', 'Pepper', 'Rice', 'Wheat', 'Maize', 'Cotton'];
 const severityTag = { High: 'tag-red', Medium: 'tag-orange', Low: 'tag-green', None: 'tag-green' };
 
 export default function DiseaseDetection() {
