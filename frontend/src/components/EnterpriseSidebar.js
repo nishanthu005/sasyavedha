@@ -6,6 +6,7 @@ import {
   FiBox,
   FiBriefcase,
   FiChevronDown,
+  FiChevronLeft,
   FiChevronRight,
   FiDroplet,
   FiHome,
@@ -14,10 +15,11 @@ import {
   FiPieChart,
   FiSettings,
   FiUsers,
+  FiX,
 } from 'react-icons/fi';
 import { GiPlantRoots, GiTestTubes } from 'react-icons/gi';
 
-export default function EnterpriseSidebar({ currentPage, setCurrentPage, userRole, userName, onToggleMode }) {
+export default function EnterpriseSidebar({ currentPage, setCurrentPage, userRole, userName, isAdmin, onToggleMode, mobileOpen, onCloseMobile, collapsed, onToggleCollapse }) {
   const { t } = useLang();
   const { logout } = useAuth();
   const [enterpriseMenuOpen, setEnterpriseMenuOpen] = useState(true);
@@ -41,89 +43,142 @@ export default function EnterpriseSidebar({ currentPage, setCurrentPage, userRol
     { id: 'fertilizer', icon: GiTestTubes, label: t.navFertilizer },
   ];
 
+  const handleNav = (id) => {
+    setCurrentPage(id);
+    if (onCloseMobile) onCloseMobile();
+  };
+
   const renderNavButton = ({ id, icon: Icon, label }) => (
     <button
       key={id}
-      onClick={() => setCurrentPage(id)}
+      type="button"
+      onClick={() => handleNav(id)}
+      title={label}
+      aria-label={label}
       className={`sidebar-nav-button ${currentPage === id ? 'active' : ''}`}
-      style={{ padding: '10px 12px', marginBottom: '4px', fontSize: '12px', fontWeight: currentPage === id ? 700 : 500 }}
     >
-      <Icon size={15} />
-      <span style={{ minWidth: 0 }}>{label}</span>
+      <Icon size={18} />
+      {!collapsed && <span className="sidebar-label" style={{ flex: 1, minWidth: 0 }}>{label}</span>}
     </button>
   );
 
   return (
-    <aside className="sidebar enterprise-sidebar">
-      <div style={{ padding: '16px 14px', borderBottom: '1px solid var(--border)', background: 'var(--surface2)', color: 'var(--text)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-          <div className="icon-chip">
-            <FiBriefcase size={18} />
+    <aside className={`sidebar enterprise-sidebar ${mobileOpen ? 'open' : ''} ${collapsed ? 'collapsed' : ''}`}>
+      <div style={{
+        padding: collapsed ? '18px 0' : '18px 16px',
+        borderBottom: '1px solid var(--md-sys-color-outline-variant)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: collapsed ? 'center' : 'space-between',
+        gap: '8px',
+      }}>
+        {!collapsed && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <div className="icon-chip" style={{ width: '36px', height: '36px', borderRadius: '10px' }}>
+              <FiBriefcase size={17} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--md-sys-color-on-surface)' }}>SasyaVedha Pro</div>
+              <div style={{ fontSize: '11.5px', color: 'var(--md-sys-color-on-surface-variant)' }}>{userName} · {userRole}</div>
+            </div>
           </div>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text)' }}>SasyaVedha Pro</div>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{userName} / {userRole}</div>
-          </div>
-        </div>
-        <div className="tag tag-green" style={{ textTransform: 'uppercase' }}>{userRole}</div>
+        )}
+
+        {onToggleCollapse && !mobileOpen && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '8px',
+              border: '1px solid var(--md-sys-color-outline-variant)',
+              background: '#FFFFFF',
+              color: 'var(--md-sys-color-on-surface)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            {collapsed ? <FiChevronRight size={16} /> : <FiChevronLeft size={16} />}
+          </button>
+        )}
+
+        {mobileOpen && (
+          <button type="button" className="m3-menu-btn" onClick={onCloseMobile} aria-label="Close menu">
+            <FiX size={18} />
+          </button>
+        )}
       </div>
 
-      <div style={{ padding: '12px 8px', flex: 1, overflowY: 'auto' }}>
-        {renderNavButton({ id: 'dashboard', icon: GiPlantRoots, label: t.navDashboard })}
+      <div style={{ padding: collapsed ? '14px 10px' : '14px 12px', flex: 1, overflowY: 'auto' }}>
+        {isAdmin && renderNavButton({ id: 'dashboard', icon: GiPlantRoots, label: t.navDashboard })}
 
-        <button
-          onClick={() => setEnterpriseMenuOpen(!enterpriseMenuOpen)}
-          style={{
-            background: 'transparent',
-            color: 'var(--text-muted)',
-            padding: '10px',
-            width: '100%',
-            textAlign: 'left',
-            fontSize: '12px',
+        {!collapsed && (
+          <button
+            type="button"
+            onClick={() => setEnterpriseMenuOpen(!enterpriseMenuOpen)}
+            style={{
+              background: 'transparent',
+              color: 'var(--md-sys-color-outline)',
+              padding: '10px 12px',
+              width: '100%',
+              textAlign: 'left',
+              fontSize: '11px',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.08em',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              border: 'none',
+              cursor: 'pointer',
+              marginTop: '8px',
+              fontFamily: 'inherit',
+            }}
+          >
+            <span>{t.enterpriseFeatures}</span>
+            {enterpriseMenuOpen ? <FiChevronDown size={14} /> : <FiChevronRight size={14} />}
+          </button>
+        )}
+
+        {(collapsed || enterpriseMenuOpen) && <div>{menuItems.map(renderNavButton)}</div>}
+
+        {!collapsed && (
+          <div style={{
+            marginTop: '14px',
+            paddingTop: '12px',
+            borderTop: '1px solid var(--md-sys-color-outline-variant)',
+            fontSize: '11px',
+            fontWeight: 700,
+            color: 'var(--md-sys-color-outline)',
             textTransform: 'uppercase',
-            letterSpacing: '0.5px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            border: 'none',
-            cursor: 'pointer',
-            marginTop: '8px',
-          }}
-        >
-          <span>{t.enterpriseFeatures}</span>
-          {enterpriseMenuOpen ? <FiChevronDown /> : <FiChevronRight />}
-        </button>
-
-        {enterpriseMenuOpen && <div>{menuItems.map(renderNavButton)}</div>}
-
-        <div style={{
-          marginTop: '20px',
-          paddingTop: '16px',
-          borderTop: '1px solid var(--border)',
-          fontSize: '12px',
-          color: 'var(--text-muted)',
-          textTransform: 'uppercase',
-          letterSpacing: '0.5px',
-          marginBottom: '8px',
-        }}>
-          {t.coreModules}
-        </div>
+            letterSpacing: '0.08em',
+            marginBottom: '6px',
+            paddingLeft: '12px',
+          }}>
+            {t.coreModules}
+          </div>
+        )}
 
         {coreModules.map(renderNavButton)}
       </div>
 
-      <div className="sidebar-mode-switch" style={{ display: 'grid', gap: '8px' }}>
-        <button className="btn btn-secondary" onClick={onToggleMode}>
-          <GiPlantRoots /> {t.standardEdition}
+      <div className="sidebar-mode-switch">
+        {isAdmin && (
+          <button type="button" className="btn btn-secondary" onClick={onToggleMode} title={t.standardEdition} aria-label={t.standardEdition}>
+            <GiPlantRoots size={16} />
+            {!collapsed && <span>{t.standardEdition}</span>}
+          </button>
+        )}
+        <button type="button" className="btn btn-outline" onClick={logout} title="Logout" aria-label="Logout">
+          <FiLogOut size={16} />
+          {!collapsed && <span>Logout</span>}
         </button>
-        <button className="btn btn-danger" onClick={logout}>
-          <FiLogOut /> Logout
-        </button>
-      </div>
-
-      <div style={{ padding: '14px 18px', borderTop: '1px solid var(--border)', fontSize: '11px', color: 'var(--text-muted)', textAlign: 'center' }}>
-        <div style={{ marginBottom: '8px' }}>{t.enterpriseLicense}</div>
-        <div style={{ fontSize: '10px' }}>2025 SasyaVedha Pro</div>
       </div>
     </aside>
   );

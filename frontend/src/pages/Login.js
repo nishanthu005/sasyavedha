@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { FiLogIn, FiUserCheck } from 'react-icons/fi';
+import { GiPlantRoots } from 'react-icons/gi';
 import { useAuth } from '../context/AuthContext';
 
-export default function Login({ onSwitchToSignup }) {
+export default function Login({ onSwitchToSignup, onBackToLanding }) {
   const { login } = useAuth();
   const [formData, setFormData] = useState({ identifier: '', password: '' });
   const [error, setError] = useState('');
@@ -17,12 +17,10 @@ export default function Login({ onSwitchToSignup }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
-
     if (!formData.identifier.trim() || !formData.password) {
       setError('Please fill in all fields');
       return;
     }
-
     setIsSubmitting(true);
     const result = await login(formData.identifier.trim(), formData.password);
     if (!result.success) setError(result.error || 'Login failed. Please try again.');
@@ -30,62 +28,81 @@ export default function Login({ onSwitchToSignup }) {
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-      <div className="card" style={{ width: '100%', maxWidth: '420px', padding: '34px' }}>
-        <div style={{ textAlign: 'center', marginBottom: '28px' }}>
-          <FiUserCheck size={34} color="var(--text)" />
-          <h1 style={{ color: 'var(--text)', margin: '12px 0 8px', fontSize: '28px', fontWeight: 800 }}>SasyaVedha</h1>
-          <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: '15px' }}>Smart Farming Assistant</p>
+    <div className="auth-stage">
+      <div className="auth-shell fade-in">
+        <div className="auth-visual-panel">
+          <div className="auth-visual-beams" aria-hidden="true">
+            <span className="beam b1" />
+            <span className="beam b2" />
+            <span className="beam b3" />
+            <span className="beam b4" />
+            <span className="beam b5" />
+          </div>
+          <div className="noise-overlay" aria-hidden="true" />
+          <div className="auth-visual-content">
+            <h1 className="auth-visual-headline">
+              Turn field data into thriving harvests.
+            </h1>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '16px' }}>
-          <div>
-            <label>Email or Username</label>
-            <input
-              className="input"
-              style={{ width: '100%' }}
-              name="identifier"
-              value={formData.identifier}
-              onChange={handleChange}
-              placeholder="Enter your email or username"
-              autoComplete="username"
-            />
-          </div>
-          <div>
-            <label>Password</label>
-            <input
-              className="input"
-              style={{ width: '100%' }}
-              type="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              placeholder="Enter your password"
-              autoComplete="current-password"
-            />
+        <div className="auth-form-panel">
+          <div className="auth-brand-mark">
+            <GiPlantRoots size={26} />
           </div>
 
-          {error && <div className="soft-row" style={{ borderColor: 'var(--red)', color: 'var(--red)' }}>{error}</div>}
+          <h2 className="auth-title">Welcome back</h2>
+          <p className="auth-subtitle">Sign in to SasyaVedha — Smart Farming Assistant</p>
 
-          <button type="submit" className="btn btn-blue" disabled={isSubmitting}>
-            <FiLogIn /> {isSubmitting ? 'Signing In...' : 'Sign In'}
-          </button>
-        </form>
+          <div className="auth-divider" />
 
-        <div style={{ marginTop: '20px', paddingTop: '20px', borderTop: '1px solid var(--border)', textAlign: 'center' }}>
-          <span style={{ color: 'var(--text-muted)', fontSize: '13px' }}>Don&apos;t have an account? </span>
-          <button
-            type="button"
-            onClick={onSwitchToSignup}
-            style={{ background: 'none', border: 'none', color: 'var(--blue)', fontSize: '13px', fontWeight: 700, cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}
-          >
-            Sign up
-          </button>
-        </div>
+          <form onSubmit={handleSubmit} className="auth-form">
+            <div className="auth-field">
+              <label className="auth-label">Your email or username</label>
+              <input
+                className="auth-input"
+                name="identifier"
+                value={formData.identifier}
+                onChange={handleChange}
+                placeholder="admin@sasyavedha.com"
+                autoComplete="username"
+              />
+            </div>
 
-        <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-dim)', marginTop: '20px' }}>
-          <div>Final Year AI Project</div>
-          <div style={{ marginTop: '5px' }}>React + Flask + Machine Learning</div>
+            <div className="auth-field">
+              <label className="auth-label">Password</label>
+              <input
+                className="auth-input"
+                type="password"
+                name="password"
+                value={formData.password}
+                onChange={handleChange}
+                placeholder="••••••••••••"
+                autoComplete="current-password"
+              />
+            </div>
+
+            {error && <div className="m3-alert m3-alert-error" style={{ marginBottom: 0 }}>{error}</div>}
+
+            <button type="submit" className="auth-submit-btn" disabled={isSubmitting}>
+              {isSubmitting ? 'Signing in...' : 'Sign in'}
+            </button>
+          </form>
+
+          <p className="auth-footer-text">
+            New to SasyaVedha?{' '}
+            <button type="button" className="auth-link-btn" onClick={onSwitchToSignup}>
+              Create account
+            </button>
+            {onBackToLanding && (
+              <>
+                {' · '}
+                <button type="button" className="auth-link-btn" onClick={onBackToLanding}>
+                  Overview
+                </button>
+              </>
+            )}
+          </p>
         </div>
       </div>
     </div>

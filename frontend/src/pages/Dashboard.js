@@ -1,403 +1,529 @@
 ﻿import React, { useState, useEffect } from 'react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianGrid } from 'recharts';
-import { FiSave, FiX } from 'react-icons/fi';
-import { getDashboard, getFieldDashboard, updateFieldCrop } from '../context/api';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area, ReferenceLine } from 'recharts';
+import { FiActivity, FiAlertTriangle, FiArrowRight, FiDroplet, FiEdit3, FiMapPin, FiPlus, FiSave, FiTrash2, FiTrendingUp, FiX } from 'react-icons/fi';
+import { GiPlantRoots } from 'react-icons/gi';
+import { createField, deleteField, getDashboard, getFieldDashboard, seedSampleFields, updateFieldCrop } from '../context/api';
+import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LanguageContext';
 import { useLocation } from '../context/LocationContext';
+import { M3ChartTooltip } from '../components/M3UI';
 
-function StatCard({ icon, label, value, suffix, accent }) {
-  const [display, setDisplay] = useState(0);
-  useEffect(() => {
-    let start = 0; const target = parseFloat(value); const step = target / 40;
-    const t = setInterval(() => { start += step; if (start >= target) { setDisplay(target); clearInterval(t); } else setDisplay(Math.round(start * 10) / 10); }, 25);
-    return () => clearInterval(t);
-  }, [value]);
-  return (
-    <div className="card" style={{ borderColor: accent + '30', background: `linear-gradient(135deg, ${accent}08, var(--surface))` }}>
-      <div style={{ fontSize: '26px', marginBottom: '10px' }}>{icon}</div>
-      <div className="stat-value" style={{ color: accent }}>{display}{suffix}</div>
-      <div className="stat-label">{label}</div>
-    </div>
-  );
-}
-
-const CustomTooltip = ({ active, payload, label }) => {
-  if (active && payload?.length) return (
-    <div style={{ background: '#1E293B', border: '1px solid #334155', borderRadius: '8px', padding: '10px 14px', fontSize: '12px' }}>
-      <div style={{ color: '#94A3B8', marginBottom: '4px' }}>{label}</div>
-      {payload.map((p, i) => <div key={i} style={{ color: p.color, fontWeight: 700 }}>{p.name}: {p.value}</div>)}
-    </div>
-  );
-  return null;
-};
-
-const seasonColors = { Kharif: '#4ADE80', Rabi: '#F59E0B', Zaid: '#22D3EE', Summer: '#F97316', Boro: '#A78BFA' };
-
-export default function Dashboard() {
+export default function Dashboard({ setCurrentPage }) {
+  const { user } = useAuth();
   const { t } = useLang();
-  const { state, district, season } = useLocation();
+  const { state, district, season, defaultCrop, setDefaultCrop, availableCrops } = useLocation();
+  const locationQuery = `${district}, ${state}`;
+  const cacheKey = user?.id ? `sasyavedha_dashboard_cache_${user.id}` : null;
+
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedField, setSelectedField] = useState(null);
   const [editingField, setEditingField] = useState(null);
   const [tempCrop, setTempCrop] = useState('');
-  
-  const availableCrops = ['Rice', 'Wheat', 'Maize', 'Tomato', 'Cotton', 'Sugarcane', 'Soybean', 'Barley', 'Mustard'];
+  const [chartWindow, setChartWindow] = useState('6D');
+  const [addOpen, setAddOpen] = useState(false);
+  const [newField, setNewField] = useState({ name: '', crop: defaultCrop || 'Rice', area: 1.5, soil_moisture: 58, stage: 'Vegetative' });
 
-  // Crop change handler
+  const refreshDashboard = async (fieldId = selectedField) => {
+    const response = fieldId
+      ? await getFieldDashboard(fieldId, locationQuery, defaultCrop)
+      : await getDashboard(locationQuery, defaultCrop);
+    setData(response.data);
+    if (cacheKey) {
+      try { localStorage.setItem(cacheKey, JSON.stringify(response.data)); } catch {}
+    }
+  };
+
   const handleCropChange = async (fieldId, newCrop) => {
     try {
       setLoading(true);
       await updateFieldCrop(fieldId, newCrop);
-      
-      // Refresh the dashboard data to reflect the change
-      if (selectedField) {
-        const response = await getFieldDashboard(selectedField);
-        setData(response.data);
-      } else {
-        const response = await getDashboard();
-        setData(response.data);
-      }
-      
+      await refreshDashboard();
       setEditingField(null);
       setTempCrop('');
-    } catch (error) {
-      console.error('Failed to update crop:', error);
-      // Fallback: update local state optimistically
-      setData(prevData => ({
-        ...prevData,
-        fields: prevData.fields.map(field =>
-          field.id === fieldId ? { ...field, crop: newCrop } : field
-        )
-      }));
+    } catch {
       setEditingField(null);
-      setTempCrop('');
     } finally {
       setLoading(false);
     }
   };
 
-  // Offline-aware data fetch
+  const handleAddField = async (e) => {
+    e.preventDefault();
+    try {
+      await createField({ ...newField, area: Number(newField.area), soil_moisture: Number(newField.soil_moisture) });
+      setAddOpen(false);
+      setNewField({ name: '', crop: defaultCrop || 'Rice', area: 1.5, soil_moisture: 58, stage: 'Vegetative' });
+      await refreshDashboard(null);
+    } catch {}
+  };
+
+  const handleDeleteField = async (fieldId) => {
+    try {
+      await deleteField(fieldId);
+      if (selectedField === fieldId) setSelectedField(null);
+      await refreshDashboard(null);
+    } catch {}
+  };
+
+  const handleSeedSamples = async () => {
+    try {
+      setLoading(true);
+      await seedSampleFields();
+      await refreshDashboard(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     setLoading(true);
+    if (cacheKey) {
+      try {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+          setData(JSON.parse(cached));
+          setLoading(false);
+        }
+      } catch {}
+    }
 
-    // 1. Load any cached snapshot instantly so the UI shows something right away
-    try {
-      const cached = localStorage.getItem('sasyavedha_dashboard_cache');
-      if (cached) {
-        setData(JSON.parse(cached));
-        setLoading(false); // show stale data immediately; network response will overwrite
-      }
-    } catch {}
-
-    // 2. Fetch fresh data from the API
-    getDashboard()
+    getDashboard(locationQuery, defaultCrop)
       .then(r => {
         setData(r.data);
         setLoading(false);
-
-        // 3. Persist to localStorage so the Service Worker's offline.html
-        //    and the OfflineBanner can show last-known values
-        try {
-          localStorage.setItem('sasyavedha_dashboard_cache',    JSON.stringify(r.data));
-          localStorage.setItem('sasyavedha_dashboard_cache_at', new Date().toISOString());
-        } catch {}
+        if (cacheKey) {
+          try { localStorage.setItem(cacheKey, JSON.stringify(r.data)); } catch {}
+        }
       })
-      .catch(() => {
-        // Network failed - stale data (if any) is already shown, just clear the spinner
+      .catch(() => setLoading(false));
+  }, [state, district, season, locationQuery, defaultCrop, cacheKey]);
+
+  useEffect(() => {
+    if (!selectedField) return;
+    setLoading(true);
+    getFieldDashboard(selectedField, locationQuery, defaultCrop)
+      .then(r => {
+        setData(r.data);
         setLoading(false);
-      });
-  }, [state, district, season]);
+      })
+      .catch(() => setLoading(false));
+  }, [selectedField, locationQuery, defaultCrop]);
 
-  // Refresh when offline queue flushes (farmer comes back online)
-  useEffect(() => {
-    const refresh = () => {
-      getDashboard()
-        .then(r => {
-          setData(r.data);
-          try {
-            localStorage.setItem('sasyavedha_dashboard_cache',    JSON.stringify(r.data));
-            localStorage.setItem('sasyavedha_dashboard_cache_at', new Date().toISOString());
-          } catch {}
-        })
-        .catch(() => {});
-    };
+  if (loading && !data) {
+    return (
+      <div style={{ textAlign: 'center', paddingTop: '80px' }}>
+        <div className="spinner" style={{ width: '36px', height: '36px' }} />
+      </div>
+    );
+  }
+  if (!data) return <div className="m3-alert m3-alert-error">{t.dashLoadError}</div>;
 
-    window.addEventListener('sasyavedha:queue-flushed', refresh);
-    return () => window.removeEventListener('sasyavedha:queue-flushed', refresh);
-  }, []);
-
-  // Fetch field-specific data when a field is selected
-  useEffect(() => {
-    if (selectedField) {
-      setLoading(true);
-      getFieldDashboard(selectedField)
-        .then(r => {
-          setData(r.data);
-          setLoading(false);
-          try {
-            localStorage.setItem('sasyavedha_dashboard_cache', JSON.stringify(r.data));
-            localStorage.setItem('sasyavedha_dashboard_cache_at', new Date().toISOString());
-          } catch {}
-        })
-        .catch(() => {
-          // If field-specific API fails, fall back to general dashboard
-          getDashboard()
-            .then(r => {
-              setData(r.data);
-              setLoading(false);
-            })
-            .catch(() => setLoading(false));
-        });
-    }
-  }, [selectedField]);
-  // End field-specific fetch
-
-  if (loading) return <div style={{ textAlign: 'center', paddingTop: '80px' }}><div className="spinner" style={{ width: '40px', height: '40px' }} /></div>;
-  if (!data) return <div style={{ color: 'var(--text-muted)', paddingTop: '40px' }}>{t.dashLoadError}</div>;
-
-  const sColor = seasonColors[season] || '#4ADE80';
+  const benchmark = data.farm_stats?.district_benchmark;
+  const yieldSlice = chartWindow === '3D' ? data.yield_trend.slice(-3) : data.yield_trend;
+  const topAlert = data.alerts?.[0];
 
   return (
     <div className="fade-in">
-      <div className="page-header">
-        <div>
-          <div className="page-title"> {t.dashTitle}</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
-            <span style={{ fontSize: '13px', color: '#64748B' }}> {district}, {state}</span>
+      <div className="dash-hero-card">
+        <div className="gaussian-beams" aria-hidden="true">
+          <span className="g-beam gb1" />
+          <span className="g-beam gb2" />
+          <span className="g-beam gb3" />
+          <span className="g-beam gb4" />
+        </div>
+        <div className="noise-overlay" aria-hidden="true" />
+        <div style={{ position: 'relative', zIndex: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '16px', flexWrap: 'wrap' }}>
+          <div>
+            <h1 style={{ fontSize: 'clamp(22px, 3vw, 30px)', fontWeight: 700, letterSpacing: '-0.025em', color: '#FFFFFF', marginBottom: '4px' }}>
+              {user?.username ? `${user.username}'s Farm Overview` : t.dashTitle}
+            </h1>
+            <p style={{ fontSize: '13.5px', color: 'rgba(248, 250, 248, 0.75)' }}>
+              {district}, {state} · {season} {t.locationSeason}
+              {data.fields.length ? ` · ${data.fields.length} fields · ${data.farm_stats.total_area || 0} ha` : ''}
+            </p>
+          </div>
+
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '8px 14px',
+            borderRadius: '12px',
+            background: 'rgba(255, 255, 255, 0.12)',
+            border: '1px solid rgba(255, 255, 255, 0.22)',
+            backdropFilter: 'blur(8px)',
+          }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 600, color: 'rgba(255,255,255,0.8)' }}>{t.defaultCrop}:</span>
+            <select
+              aria-label={t.defaultCrop}
+              value={defaultCrop}
+              onChange={(e) => setDefaultCrop(e.target.value)}
+              style={{
+                width: 'auto',
+                background: 'rgba(7, 11, 8, 0.65)',
+                color: '#FFFFFF',
+                border: '1px solid rgba(255, 255, 255, 0.25)',
+                borderRadius: '8px',
+                padding: '5px 10px',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              {availableCrops.map(c => (
+                <option key={c} value={c} style={{ color: '#111612', background: '#FFFFFF' }}>{c}</option>
+              ))}
+            </select>
           </div>
         </div>
       </div>
 
-      <div style={{ background: `${sColor}08`, border: `1px solid ${sColor}20`, borderRadius: '12px', padding: '12px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-        <span style={{ fontSize: '24px' }}></span>
-        <div>
-          <span style={{ fontWeight: 700, color: '#CBD5E1' }}>{district} District, {state}</span>
-          <span style={{ color: '#475569', fontSize: '13px', marginLeft: '8px' }}>- {t.cropAdvisory}</span>
-        </div>
-        <div style={{ marginLeft: 'auto', fontSize: '12px', color: '#64748B' }}>
-          {selectedField ? (
-            <>
-              {t.selectedField}: <span style={{ color: '#22D3EE', fontWeight: 700 }}>Field {selectedField}</span>
-              <br />
-              {t.defaultCrop}: <span style={{ color: sColor, fontWeight: 700 }}>
-                {data.fields?.find(f => f.id === selectedField)?.crop || data.fields?.[0]?.crop || 'Rice'}
-              </span>
-            </>
-          ) : (
-            <>
-              {t.defaultCrop}: <span style={{ color: sColor, fontWeight: 700 }}>{data.fields?.[0]?.crop || 'Rice'}</span>
-            </>
-          )}
-        </div>
-      </div>
-
-      <div className="grid-4">
-        <StatCard icon="" label={t.cropHealth} value={data.farm_stats.health_score} suffix="%" accent="#4ADE80" />
-        <StatCard icon="" label={t.predictedYield} value={data.farm_stats.predicted_yield} suffix=" t/ha" accent="#22D3EE" />
-        <StatCard icon="" label={t.waterSaved} value={data.farm_stats.water_saved_pct} suffix="%" accent="#3B82F6" />
-        <StatCard icon="" label={t.activeAlerts} value={data.farm_stats.active_alerts} suffix="" accent="#EF4444" />
-      </div>
-
-      <div className="grid-2">
-        <div className="card mb-20">
-          <div className="section-title"> {t.weeklyWeather} • {district}</div>
-          <ResponsiveContainer width="100%" height={180}>
-            <BarChart data={data.weather} barGap={4}>
-              <CartesianGrid stroke="#1E293B" strokeDasharray="4 4" vertical={false} />
-              <XAxis dataKey="day" tick={{ fill: '#64748B', fontSize: 12 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: '#64748B', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
-              <Bar dataKey="temp" name={t.temp} fill="#F59E0B" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="rain" name={t.moisture} fill="#3B82F6" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="card mb-20">
-          <div className="section-title"> {t.smartAlerts}</div>
-          {data.alerts.map((a, i) => {
-            const colors = { high: '#EF4444', medium: '#F59E0B', low: '#22C55E' };
-            const color = colors[a.severity] || '#64748B';
-            return (
-              <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '11px 0', borderBottom: i < data.alerts.length - 1 ? '1px solid var(--border)' : 'none' }}>
-                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: color + '18', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px', flexShrink: 0 }}>{a.icon}</div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: '13px', color: '#CBD5E1', lineHeight: 1.45 }}>{a.message}</div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '3px' }}>{a.time}</div>
-                </div>
-                <span className={`tag tag-${a.severity === 'high' ? 'red' : a.severity === 'medium' ? 'orange' : 'green'}`} style={{ flexShrink: 0 }}>{a.severity}</span>
+      {/* Top Row: Reference-Inspired Portfolio Hero Chart + 3 Soft Tonal Asset Tiles */}
+      <div className="split-hero-tiles">
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: 'linear-gradient(180deg, #F3F9F4 0%, #FFFFFF 100%)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+            <div>
+              <div className="stat-value" style={{ fontSize: '30px', color: '#111612' }}>
+                {data.farm_stats.predicted_yield != null ? `${data.farm_stats.predicted_yield} t/ha` : '--'}
               </div>
-            );
-          })}
+              <div style={{ fontSize: '12.5px', color: 'var(--md-sys-color-on-surface-variant)', marginTop: '3px', fontWeight: 500 }}>
+                {benchmark != null ? `${t.predictedYield} · Avg ${benchmark} t/ha` : `${t.predictedYield} · Add a field to forecast`}
+              </div>
+            </div>
+            {yieldSlice.length > 0 && (
+              <div style={{ display: 'flex', gap: '4px', background: '#FFFFFF', padding: '3px', borderRadius: '8px', border: '1px solid #E3E7E3' }}>
+                {['3D', '6D'].map(win => (
+                  <button
+                    key={win}
+                    type="button"
+                    onClick={() => setChartWindow(win)}
+                    style={{
+                      border: 'none',
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      background: chartWindow === win ? '#111612' : 'transparent',
+                      color: chartWindow === win ? '#FFFFFF' : 'var(--md-sys-color-on-surface-variant)',
+                    }}
+                  >
+                    {win}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ height: '145px', marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {yieldSlice.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={yieldSlice} margin={{ top: 8, right: 6, left: -24, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="yieldSpark" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#146C2E" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#146C2E" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <XAxis dataKey="month" tick={{ fill: '#717970', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis hide domain={['dataMin - 0.3', 'dataMax + 0.3']} />
+                  <Tooltip content={<M3ChartTooltip unit=" t/ha" />} cursor={{ stroke: '#146C2E', strokeDasharray: '3 3' }} />
+                  {benchmark && <ReferenceLine y={benchmark} stroke="#D97706" strokeDasharray="3 3" />}
+                  <Area type="monotone" dataKey="yield" name={t.predictedYield} stroke="#146C2E" strokeWidth={2.2} fill="url(#yieldSpark)" activeDot={{ r: 5, fill: '#146C2E', stroke: '#FFFFFF', strokeWidth: 2 }} />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div style={{ textAlign: 'center', fontSize: '13px', color: 'var(--md-sys-color-on-surface-variant)' }}>
+                No yield data yet — add a field below or open <strong>Yield Prediction</strong>.
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="tiles-3">
+          <div className="tonal-tile tonal-violet">
+            <div>
+              <div className="stat-value" style={{ fontSize: '24px' }}>
+                {data.farm_stats.health_score != null ? `${data.farm_stats.health_score}%` : '--'}
+              </div>
+              <div style={{ fontSize: '12px', opacity: 0.72, marginTop: '3px' }}>{t.cropHealth}</div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="tonal-icon-box"><FiActivity size={16} color="#5B21B6" /></span>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: '#5B21B6' }}>{data.fields.length} fields</span>
+            </div>
+          </div>
+
+          <div className="tonal-tile tonal-sage">
+            <div>
+              <div className="stat-value" style={{ fontSize: '24px' }}>
+                {data.farm_stats.water_saved_pct != null ? `${data.farm_stats.water_saved_pct}%` : '--'}
+              </div>
+              <div style={{ fontSize: '12px', opacity: 0.72, marginTop: '3px' }}>{t.waterSaved}</div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="tonal-icon-box"><FiDroplet size={16} color="#146C2E" /></span>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: '#146C2E' }}>Open-Meteo</span>
+            </div>
+          </div>
+
+          <div className="tonal-tile tonal-amber">
+            <div>
+              <div className="stat-value" style={{ fontSize: '24px' }}>{data.farm_stats.active_alerts}</div>
+              <div style={{ fontSize: '12px', opacity: 0.72, marginTop: '3px' }}>{t.activeAlerts}</div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="tonal-icon-box"><FiAlertTriangle size={16} color="#B45309" /></span>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: '#B45309' }}>Live check</span>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div className="grid-2">
-        <div className="card">
-          <div className="section-title"> {t.yieldTrend}</div>
-          <ResponsiveContainer width="100%" height={180}>
-            <LineChart data={data.yield_trend}>
-              <CartesianGrid stroke="#1E293B" strokeDasharray="4 4" vertical={false} />
-              <XAxis dataKey="month" tick={{ fill: '#64748B', fontSize: 12 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: '#64748B', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip content={<CustomTooltip />} />
-              <Line type="monotone" dataKey="yield" name={t.predictedYield} stroke={sColor} strokeWidth={2.5} dot={{ fill: sColor, r: 4 }} activeDot={{ r: 6 }} />
-            </LineChart>
-          </ResponsiveContainer>
+      {/* Full-Width Minimal Weather Chart */}
+      <div className="card mb-20">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+          <div className="section-title" style={{ marginBottom: 0 }}>{t.weeklyWeather} · {district}</div>
+          <span className={`tag ${data.weather_source?.includes('Live') ? 'tag-green' : 'tag-gray'}`} style={{ borderRadius: '6px' }}>
+            {data.weather_source || 'Forecast'}
+          </span>
         </div>
+        <ResponsiveContainer width="100%" height={200}>
+          <BarChart data={data.weather} barGap={6}>
+            <XAxis dataKey="day" tick={{ fill: '#717970', fontSize: 12 }} axisLine={false} tickLine={false} />
+            <YAxis tick={{ fill: '#717970', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <Tooltip content={<M3ChartTooltip />} cursor={{ fill: 'rgba(20, 108, 46, 0.05)' }} />
+            <Bar dataKey="temp" name={t.temp} fill="#D97706" radius={[6, 6, 0, 0]} />
+            <Bar dataKey="rain" name={t.moisture} fill="#006874" radius={[6, 6, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
 
-        <div className="card">
-          <div className="section-title"> {t.myFields} • {state}</div>
-          {data.fields.map((f, i) => {
-            const isSelected = selectedField === f.id;
-            const healthLabel = f.health === 'Good' ? t.healthGood : t.healthAlert;
-            const stageMap = { Flowering: t.stageFlowering, Tillering: t.stageTillering, Vegetative: t.stageVegetative };
-            const stageLabel = stageMap[f.stage] || f.stage;
-            return (
-              <div
-                key={i}
-                onClick={() => {
-                  const newSelection = isSelected ? null : f.id;
-                  setSelectedField(newSelection);
-                  // Clear loading state to show immediate visual feedback
-                  if (!newSelection) {
-                    setLoading(true);
-                    getDashboard()
-                      .then(r => {
-                        setData(r.data);
-                        setLoading(false);
-                      })
-                      .catch(() => setLoading(false));
-                  }
-                }}
-                style={{
-                  padding: '12px',
-                  background: isSelected ? sColor + '10' : 'var(--bg)',
-                  borderRadius: '10px',
-                  marginBottom: i < data.fields.length - 1 ? '10px' : 0,
-                  border: isSelected ? `1px solid ${sColor}50` : '1px solid var(--border)',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s',
-                  outline: 'none',
-                  transform: isSelected ? 'scale(1.02)' : 'scale(1)',
-                  boxShadow: isSelected ? `0 4px 12px ${sColor}20` : 'none',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <div>
-                    <span style={{ fontWeight: 700, fontSize: '14px', color: isSelected ? sColor : undefined }}>
-                      {t.field} {f.id}
-                    </span>
-                    {isSelected && <span style={{ fontSize: '10px', color: sColor, marginLeft: '6px', fontWeight: 600 }}> {t.viewDetails}</span>}
-                    <span style={{ color: 'var(--text-muted)', fontSize: '12px', marginLeft: '8px' }}>{f.crop} • {f.area} ha</span>
-                  </div>
-                  <div style={{ display: 'flex', gap: '6px' }}>
-                    <span className={`tag ${f.health === 'Good' ? 'tag-green' : 'tag-orange'}`}>{healthLabel}</span>
-                    <span className="tag tag-gray">{stageLabel}</span>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div className="progress-bar" style={{ flex: 1, height: '6px' }}>
-                    <div className="progress-fill" style={{ width: `${f.soil_moisture}%`, background: f.soil_moisture < 45 ? '#EF4444' : sColor }} />
-                  </div>
-                  <span style={{ fontSize: '11px', color: 'var(--text-muted)', minWidth: '70px' }}> {f.soil_moisture}%</span>
-                </div>
-                {isSelected && (
-                  <div style={{ marginTop: '10px', padding: '8px 10px', background: 'var(--surface)', borderRadius: '8px', fontSize: '12px', color: '#94A3B8' }}>
-                    {loading ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span className="spinner" style={{ width: '12px', height: '12px' }} />
-                        <span>Loading field data...</span>
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                          <span> {f.area} ha</span>
-                          <span> {t.soilMoistureLabel}: {f.soil_moisture}%</span>
-                          <span style={{ color: sColor, fontWeight: 600 }}> Field-specific data loaded</span>
-                        </div>
-                        
-                        {/* Crop Change Section */}
-                        <div 
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                          }}
-                          style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingTop: '4px', borderTop: '1px solid var(--border)' }}
-                        >
-                          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}> {t.cropType}:</span>
-                          {editingField === f.id ? (
-                            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flex: 1 }}>
-                              <select 
-                                className="select" 
-                                value={tempCrop} 
-                                onChange={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setTempCrop(e.target.value);
-                                }}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                }}
-                                style={{ fontSize: '11px', padding: '2px 6px', height: '24px' }}
-                              >
-                                {availableCrops.map(crop => (
-                                  <option key={crop} value={crop}>{crop}</option>
-                                ))}
+      {/* Bottom Row: Clean Tabular My Fields + Dark Obsidian Noisy Gaussian Alert Callout */}
+      <div className="split-table-alerts">
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div style={{ padding: '14px 18px', borderBottom: '1px solid #EAECEA', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <div className="section-title" style={{ marginBottom: 0 }}>{t.myFields} · {state}</div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              {data.fields.length === 0 && (
+                <button type="button" className="btn btn-outline" style={{ padding: '6px 12px', fontSize: '12px' }} onClick={handleSeedSamples}>
+                  Load Sample Fields
+                </button>
+              )}
+              <button type="button" className="btn btn-green" style={{ padding: '6px 12px', fontSize: '12px' }} onClick={() => setAddOpen(true)}>
+                <FiPlus size={14} /> Add Field
+              </button>
+            </div>
+          </div>
+
+          {data.fields.length === 0 ? (
+            <div style={{ padding: '36px 20px', textAlign: 'center', color: 'var(--md-sys-color-on-surface-variant)' }}>
+              <div style={{ fontWeight: 700, fontSize: '15px', marginBottom: '4px', color: 'var(--md-sys-color-on-surface)' }}>
+                No fields added for {user?.username || 'this account'} yet
+              </div>
+              <div style={{ fontSize: '13px', marginBottom: '14px' }}>
+                Add your own plot or load sample fields to track soil moisture and yield predictions.
+              </div>
+              <button type="button" className="btn btn-green" onClick={() => setAddOpen(true)}>
+                <FiPlus size={14} /> Add Your First Field
+              </button>
+            </div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="clean-table">
+                <thead>
+                  <tr>
+                    <th>Field</th>
+                    <th>Crop</th>
+                    <th>Area</th>
+                    <th>Moisture</th>
+                    <th>Status</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.fields.map(f => {
+                    const isSelected = selectedField === f.id;
+                    const isEditing = editingField === f.id;
+                    return (
+                      <tr
+                        key={f.id}
+                        className={isSelected ? 'row-selected' : ''}
+                        onClick={() => setSelectedField(isSelected ? null : f.id)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <span style={{ width: '28px', height: '28px', borderRadius: '8px', background: '#111612', color: '#A6F4B9', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <GiPlantRoots size={14} />
+                            </span>
+                            <div>
+                              <div style={{ fontWeight: 700 }}>{f.name}</div>
+                              <div style={{ fontSize: '11.5px', color: 'var(--md-sys-color-outline)' }}>{f.stage}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td onClick={e => e.stopPropagation()}>
+                          {isEditing ? (
+                            <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                              <select className="select" value={tempCrop} onChange={e => setTempCrop(e.target.value)} style={{ padding: '4px 8px', fontSize: '12px', width: 'auto' }}>
+                                {availableCrops.map(c => <option key={c} value={c}>{c}</option>)}
                               </select>
-                              <button 
-                                className="btn btn-green" 
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  handleCropChange(f.id, tempCrop);
-                                }}
-                                style={{ fontSize: '10px', padding: '2px 8px', height: '24px' }}
-                              >
-                                <FiSave /> Save
+                              <button type="button" className="btn btn-green" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => handleCropChange(f.id, tempCrop)}>
+                                <FiSave size={12} />
                               </button>
-                              <button 
-                                className="btn btn-gray" 
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setEditingField(null);
-                                  setTempCrop('');
-                                }}
-                                style={{ fontSize: '10px', padding: '2px 8px', height: '24px' }}
-                              >
-                                <FiX /> Cancel
+                              <button type="button" className="btn btn-outline" style={{ padding: '4px 7px', fontSize: '11px' }} onClick={() => setEditingField(null)}>
+                                <FiX size={12} />
                               </button>
                             </div>
                           ) : (
-                            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flex: 1 }}>
-                              <span style={{ fontWeight: 600, color: sColor }}>{f.crop}</span>
-                              <button 
-                                className="btn btn-blue" 
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setEditingField(f.id);
-                                  setTempCrop(f.crop);
-                                }}
-                                style={{ fontSize: '9px', padding: '2px 6px', height: '20px' }}
-                              >
-                                 Change
-                              </button>
-                            </div>
+                            <span style={{ fontWeight: 600 }}>{f.crop}</span>
                           )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                        </td>
+                        <td style={{ fontVariantNumeric: 'tabular-nums' }}>{f.area} ha</td>
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: '68px' }}>
+                            <div className="progress-bar" style={{ flex: 1, height: '6px' }}>
+                              <div className="progress-fill" style={{ width: `${f.soil_moisture}%`, background: f.soil_moisture < 45 ? '#BA1A1A' : '#146C2E' }} />
+                            </div>
+                            <span style={{ fontSize: '12px', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{f.soil_moisture}%</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`tag ${f.health === 'Good' ? 'tag-green' : 'tag-orange'}`} style={{ borderRadius: '6px' }}>
+                            {f.health}
+                          </span>
+                        </td>
+                        <td onClick={e => e.stopPropagation()} style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <button type="button" className="btn btn-outline" style={{ padding: '5px 8px', marginRight: '4px' }} onClick={() => { setEditingField(f.id); setTempCrop(f.crop); }}>
+                            <FiEdit3 size={12} />
+                          </button>
+                          <button type="button" className="btn btn-outline" style={{ padding: '5px 8px', color: 'var(--md-sys-color-error)' }} onClick={() => handleDeleteField(f.id)}>
+                            <FiTrash2 size={12} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Dark Noisy Gaussian Smart Alert Callout Card */}
+        <div style={{ display: 'grid', gap: '14px' }}>
+          {topAlert ? (
+            <div className="page-hero-banner" style={{ marginBottom: 0, padding: '24px' }}>
+              <div className="gaussian-beams" aria-hidden="true">
+                <span className="g-beam gb1" />
+                <span className="g-beam gb2" />
+                <span className="g-beam gb3" />
+              </div>
+              <div className="noise-overlay" aria-hidden="true" />
+              <div style={{ position: 'relative', zIndex: 2 }}>
+                <div style={{ fontSize: '11.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#A6F4B9', marginBottom: '8px' }}>
+                  {topAlert.category || 'Smart Alert'} · {topAlert.severity}
+                </div>
+                <h3 style={{ fontSize: '19px', fontWeight: 700, color: '#FFFFFF', lineHeight: 1.3, marginBottom: '8px' }}>
+                  {topAlert.message}
+                </h3>
+                <p style={{ fontSize: '12.5px', color: 'rgba(248, 250, 248, 0.7)', marginBottom: '18px' }}>
+                  {topAlert.time}
+                </p>
+                {topAlert.action_tab && setCurrentPage && (
+                  <button type="button" className="landing-cta-primary" style={{ padding: '9px 18px', fontSize: '13px' }} onClick={() => setCurrentPage(topAlert.action_tab)}>
+                    {topAlert.action_label || 'Open Module'} <FiArrowRight size={14} />
+                  </button>
                 )}
               </div>
-            );
-          })}
+            </div>
+          ) : (
+            <div className="page-hero-banner" style={{ marginBottom: 0, padding: '24px' }}>
+              <div className="gaussian-beams" aria-hidden="true">
+                <span className="g-beam gb1" />
+                <span className="g-beam gb2" />
+                <span className="g-beam gb3" />
+              </div>
+              <div className="noise-overlay" aria-hidden="true" />
+              <div style={{ position: 'relative', zIndex: 2 }}>
+                <div style={{ fontSize: '11.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#A6F4B9', marginBottom: '8px' }}>
+                  Getting Started
+                </div>
+                <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#FFFFFF', lineHeight: 1.3, marginBottom: '8px' }}>
+                  Start tracking your own farm fields.
+                </h3>
+                <p style={{ fontSize: '12.5px', color: 'rgba(248, 250, 248, 0.7)', marginBottom: '18px' }}>
+                  Alerts, moisture scores, and yield trends appear here as soon as you add a field.
+                </p>
+                <button type="button" className="landing-cta-primary" style={{ padding: '9px 18px', fontSize: '13px' }} onClick={() => setAddOpen(true)}>
+                  Add Field <FiArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {data.alerts.slice(1).map((a, i) => (
+            <div key={i} className="card" style={{ padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 600 }}>{a.message}</div>
+                <div style={{ fontSize: '11.5px', color: 'var(--md-sys-color-outline)', marginTop: '2px' }}>{a.time}</div>
+              </div>
+              {a.action_tab && setCurrentPage && (
+                <button type="button" className="btn btn-outline" style={{ padding: '6px 10px', fontSize: '11.5px', flexShrink: 0 }} onClick={() => setCurrentPage(a.action_tab)}>
+                  {a.action_label || 'Open'}
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       </div>
+
+      {addOpen && (
+        <div className="m3-modal-backdrop" onClick={() => setAddOpen(false)}>
+          <form className="m3-modal-dialog" onSubmit={handleAddField} onClick={e => e.stopPropagation()} style={{ maxWidth: '460px', padding: '24px' }}>
+            <div className="section-title">Add Field to Your Farm</div>
+            <div style={{ display: 'grid', gap: '12px' }}>
+              <div>
+                <label>Field Name</label>
+                <input className="input" placeholder="e.g. North Paddy Plot" value={newField.name} onChange={e => setNewField(p => ({ ...p, name: e.target.value }))} required />
+              </div>
+              <div className="grid-2" style={{ marginBottom: 0 }}>
+                <div>
+                  <label>Crop</label>
+                  <select className="select" value={newField.crop} onChange={e => setNewField(p => ({ ...p, crop: e.target.value }))}>
+                    {availableCrops.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label>Area (ha)</label>
+                  <input className="input" type="number" step="0.1" min="0.1" value={newField.area} onChange={e => setNewField(p => ({ ...p, area: e.target.value }))} required />
+                </div>
+              </div>
+              <div className="grid-2" style={{ marginBottom: 0 }}>
+                <div>
+                  <label>Soil Moisture (%)</label>
+                  <input className="input" type="number" min="5" max="100" value={newField.soil_moisture} onChange={e => setNewField(p => ({ ...p, soil_moisture: e.target.value }))} required />
+                </div>
+                <div>
+                  <label>Growth Stage</label>
+                  <select className="select" value={newField.stage} onChange={e => setNewField(p => ({ ...p, stage: e.target.value }))}>
+                    <option value="Vegetative">Vegetative</option>
+                    <option value="Tillering">Tillering</option>
+                    <option value="Flowering">Flowering</option>
+                    <option value="Harvest">Harvest</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', marginTop: '18px', justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-outline" onClick={() => setAddOpen(false)}><FiX size={14} /> Cancel</button>
+              <button type="submit" className="btn btn-green"><FiSave size={14} /> Save Field</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

@@ -45,6 +45,7 @@ models/*.bin
 # Jupyter Notebooks checkpoints
 .ipynb_checkpoints/
 *.ipynb
+!colab/*.ipynb
 
 # Python distribution / packaging
 dist/

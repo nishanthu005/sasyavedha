@@ -1,151 +1,192 @@
-import React, { useState } from 'react';
-import { getFertilizer } from '../context/api';
+import React, { useState, useEffect } from 'react';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
+import { GiTestTubes } from 'react-icons/gi';
+import { deleteModuleHistory, getFertilizer, getModuleHistory } from '../context/api';
 import { useLang } from '../context/LanguageContext';
-import { getCropLabel, getLocalizedApiText } from '../context/cropLocalization';
+import { useLocation } from '../context/LocationContext';
+import { getCropLabel } from '../context/cropLocalization';
+import { M3ChartTooltip, M3ErrorBanner, M3PageHero, ModuleLogsCard } from '../components/M3UI';
 
 const crops = ['Rice', 'Wheat', 'Maize', 'Tomato', 'Cotton'];
-const defaults = { crop: 'Rice', nitrogen: 80, phosphorus: 35, potassium: 45, ph: 6.3, area: 2 };
-const levelColor = { low: '#EF4444', medium: '#F59E0B', high: '#22C55E' };
-const levelTag = { low: 'tag-red', medium: 'tag-orange', high: 'tag-green' };
+const TARGET_NPK = { nitrogen: 140, phosphorus: 60, potassium: 80 };
 
 export default function Fertilizer() {
   const { t, lang } = useLang();
-  const [form, setForm] = useState(defaults);
+  const { defaultCrop } = useLocation();
+  const [form, setForm] = useState({
+    crop: crops.includes(defaultCrop) ? defaultCrop : 'Rice',
+    nitrogen: 80,
+    phosphorus: 35,
+    potassium: 45,
+    ph: 6.3,
+    area: 2,
+  });
   const [result, setResult] = useState(null);
+  const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const loadLogs = () => getModuleHistory('fertilizer').then(r => setLogs(r.data.logs || [])).catch(() => {});
+
+  useEffect(() => { loadLogs(); }, []);
+
+  useEffect(() => {
+    if (crops.includes(defaultCrop)) {
+      setForm(f => ({ ...f, crop: defaultCrop }));
+    }
+  }, [defaultCrop]);
+
   const update = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   const submit = async () => {
-    setLoading(true); setError(''); setResult(null);
-    try { const res = await getFertilizer(form); setResult(res.data); }
-    catch { setError('Backend not reachable. Run: cd backend && python app.py'); }
+    setLoading(true);
+    setError('');
+    setResult(null);
+    try {
+      const res = await getFertilizer(form);
+      setResult(res.data);
+      loadLogs();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Backend not reachable. Run: cd backend && python app.py');
+    }
     setLoading(false);
   };
 
+  const handleDeleteLog = async (id) => {
+    await deleteModuleHistory(id).catch(() => {});
+    loadLogs();
+  };
+
+  const npkChartData = [
+    { nutrient: 'Nitrogen (N)', current: form.nitrogen, target: TARGET_NPK.nitrogen },
+    { nutrient: 'Phosphorus (P)', current: form.phosphorus, target: TARGET_NPK.phosphorus },
+    { nutrient: 'Potassium (K)', current: form.potassium, target: TARGET_NPK.potassium },
+  ];
+
+  const phPct = Math.min(Math.max(((form.ph - 4) / 6) * 100, 0), 100);
+
   return (
     <div className="fade-in">
-      <div className="page-header">
-        <div>
-          <div className="page-title"> {t.fertilizerTitle}</div>
-          <div className="page-sub">{t.fertilizerSub}</div>
-        </div>
-      </div>
+      <M3PageHero
+        badge="Soil N-P-K Balance"
+        title={t.fertilizerTitle}
+        subtitle={t.fertilizerSub}
+      />
 
-      {error && <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '12px 16px', marginBottom: '20px', color: '#EF4444', fontSize: '13px' }}> {error}</div>}
+      <M3ErrorBanner message={error} />
 
-      <div className="grid-2">
-        <div>
-          <div className="card mb-20">
-            <div className="section-title"> {t.soilTest}</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '18px' }}>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <label>{t.cropType}</label>
-                <select className="select" value={form.crop} onChange={e => update('crop', e.target.value)}>
-                  {crops.map(c => <option key={c} value={c}>{getCropLabel(c, lang)}</option>)}
-                </select>
-              </div>
-              {[
-                { key: 'nitrogen', label: t.nitrogen, thresholds: [100, 200] },
-                { key: 'phosphorus', label: t.phosphorus, thresholds: [40, 80] },
-                { key: 'potassium', label: t.potassium, thresholds: [50, 100] },
-                { key: 'ph', label: t.ph, step: 0.1, thresholds: [6.0, 7.5] },
-                { key: 'area', label: t.area, step: 0.1 },
-              ].map(f => {
-                const val = form[f.key];
-                const color = f.thresholds ? (val < f.thresholds[0] ? '#EF4444' : val > f.thresholds[1] ? '#22C55E' : '#F59E0B') : '#CBD5E1';
-                return (
-                  <div key={f.key} style={{ gridColumn: f.key === 'area' ? '1 / -1' : 'span 1' }}>
-                    <label style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>{f.label}</span><span style={{ color, fontWeight: 700 }}>{val}</span>
-                    </label>
-                    <input type="number" className="input" value={val} step={f.step || 1} onChange={e => update(f.key, parseFloat(e.target.value) || 0)} style={{ borderColor: color + '50' }} />
-                  </div>
-                );
-              })}
+      <div className="split-workbench">
+        <div className="card">
+          <div className="section-title">{t.soilTest}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label>{t.cropType}</label>
+              <select className="select" value={form.crop} onChange={e => update('crop', e.target.value)}>
+                {crops.map(c => <option key={c} value={c}>{getCropLabel(c, lang)}</option>)}
+              </select>
             </div>
-            <button className="btn btn-green" onClick={submit} disabled={loading} style={{ width: '100%' }}>
-              {loading ? <><span className="spinner" /> {t.fertAnalyzing}</> : ` ${t.getRecommendations}`}
-            </button>
+            {[
+              { key: 'nitrogen', label: t.nitrogen },
+              { key: 'phosphorus', label: t.phosphorus },
+              { key: 'potassium', label: t.potassium },
+              { key: 'ph', label: t.ph, step: 0.1 },
+              { key: 'area', label: t.area, step: 0.1 },
+            ].map(f => (
+              <div key={f.key} style={{ gridColumn: f.key === 'area' ? '1 / -1' : 'span 1' }}>
+                <label>{f.label}</label>
+                <input
+                  type="number"
+                  className="input"
+                  value={form[f.key]}
+                  step={f.step || 1}
+                  onChange={e => update(f.key, parseFloat(e.target.value) || 0)}
+                />
+              </div>
+            ))}
           </div>
-
-          <div className="card">
-            <div className="section-title"> {t.npkView}</div>
-            {['nitrogen', 'phosphorus', 'potassium'].map((k, i) => {
-              const maxVals = { nitrogen: 400, phosphorus: 200, potassium: 300 };
-              const pct = Math.min((form[k] / maxVals[k]) * 100, 100);
-              const color = pct < 35 ? '#EF4444' : pct < 65 ? '#F59E0B' : '#4ADE80';
-              return (
-                <div key={k} style={{ marginBottom: '14px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', fontSize: '13px' }}>
-                    <span style={{ color: '#CBD5E1' }}>{[t.nitrogen, t.phosphorus, t.potassium][i].split('—')[0]}</span>
-                    <span style={{ color, fontWeight: 700 }}>{form[k]} kg/ha</span>
-                  </div>
-                  <div className="progress-bar" style={{ height: '10px' }}>
-                    <div className="progress-fill" style={{ width: `${pct}%`, background: `linear-gradient(90deg, ${color}60, ${color})` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <button type="button" className="btn btn-green" onClick={submit} disabled={loading} style={{ width: '100%' }}>
+            {loading ? <><span className="spinner" /> {t.fertAnalyzing}</> : t.getRecommendations}
+          </button>
         </div>
 
-        <div>
-          {!result && !loading && <div className="card" style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-muted)' }}><div style={{ fontSize: '48px', marginBottom: '14px' }}></div><div style={{ fontWeight: 600 }}>{t.enterSoilData}</div></div>}
-          {loading && <div className="card" style={{ textAlign: 'center', padding: '60px 20px' }}><div className="spinner" style={{ width: '40px', height: '40px', margin: '0 auto 16px' }} /><div style={{ color: '#4ADE80', fontWeight: 600 }}>{t.fertAnalyzing}</div></div>}
+        <div style={{ display: 'grid', gap: '16px' }}>
+          <div className="card">
+            <div className="section-title">Soil N-P-K vs Target Range (kg/ha)</div>
+            <ResponsiveContainer width="100%" height={230}>
+              <BarChart data={npkChartData} barGap={6}>
+                <CartesianGrid stroke="#E4E7E4" strokeDasharray="4 4" vertical={false} />
+                <XAxis dataKey="nutrient" tick={{ fill: 'var(--md-sys-color-on-surface-variant)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: 'var(--md-sys-color-on-surface-variant)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <Tooltip content={<M3ChartTooltip unit=" kg/ha" />} cursor={{ fill: 'rgba(20, 108, 46, 0.05)' }} />
+                <Legend />
+                <Bar dataKey="current" name="Your Soil" fill="#146C2E" radius={[5, 5, 0, 0]} />
+                <Bar dataKey="target" name="Target" fill="#94A3B8" radius={[5, 5, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+
+            <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #EAECEA' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>
+                <span>Soil pH Scale (4.0 – 10.0)</span>
+                <span style={{ color: form.ph >= 6 && form.ph <= 7.5 ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-warning)' }}>
+                  pH {form.ph}
+                </span>
+              </div>
+              <div style={{ position: 'relative', height: '10px', borderRadius: '9999px', background: 'linear-gradient(90deg, #DC2626 0%, #D97706 25%, #16A34A 45%, #16A34A 60%, #0284C7 100%)' }}>
+                <div style={{
+                  position: 'absolute',
+                  left: `calc(${phPct}% - 7px)`,
+                  top: '-3px',
+                  width: '16px',
+                  height: '16px',
+                  borderRadius: '50%',
+                  background: '#FFFFFF',
+                  border: '3px solid #111612',
+                }} />
+              </div>
+            </div>
+          </div>
+
+          {!result && !loading && (
+            <div className="card card-tonal" style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: '18px 20px' }}>
+              <div className="icon-chip" style={{ borderRadius: '10px' }}><GiTestTubes size={18} /></div>
+              <div style={{ fontSize: '13.5px', color: 'var(--md-sys-color-on-surface-variant)' }}>{t.enterSoilData}</div>
+            </div>
+          )}
+
           {result && (
-            <div className="fade-in">
-              <div className="card mb-20">
-                <div className="section-title"> {t.nutrientStatus}</div>
-                {Object.entries(result.soil_analysis).map(([nutrient, info]) => (
-                  <div key={nutrient} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: 'var(--bg)', borderRadius: '10px', marginBottom: '8px', border: '1px solid var(--border)' }}>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '14px', textTransform: 'capitalize' }}>{nutrient}</div>
-                      <div style={{ color: 'var(--text-muted)', fontSize: '12px' }}>{info.value} {info.unit || ''}</div>
-                    </div>
-                    <span className={`tag ${levelTag[info.level || info.status] || 'tag-green'}`}>{(info.level || info.status).toUpperCase()}</span>
+            <div className="card fade-in" style={{ padding: 0, overflow: 'hidden' }}>
+              <div style={{ padding: '14px 18px', borderBottom: '1px solid #EAECEA' }}>
+                <div className="section-title" style={{ marginBottom: 0 }}>{t.prescription}</div>
+              </div>
+              <div>
+                {result.prescription && Object.entries(result.prescription).map(([nutrient, advice]) => (
+                  <div key={nutrient} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '12px 18px', borderBottom: '1px solid #F0F2F0' }}>
+                    <strong style={{ textTransform: 'capitalize', fontSize: '13.5px' }}>{nutrient}</strong>
+                    <span style={{ fontSize: '13px', color: 'var(--md-sys-color-on-surface-variant)' }}>{advice}</span>
                   </div>
                 ))}
-              </div>
-              <div className="card mb-20">
-                <div className="section-title"> {t.prescription}</div>
-                {result.recommendations.filter(r => r.fertilizer !== 'None needed').map((r, i) => (
-                  <div key={i} style={{ padding: '14px', background: 'var(--bg)', borderRadius: '12px', marginBottom: '10px', border: `1px solid ${levelColor[r.level]}30` }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <span style={{ fontWeight: 700, fontSize: '14px' }}>{r.fertilizer}</span>
-                      <span style={{ fontWeight: 700, color: levelColor[r.level], fontSize: '13px' }}>{r.dose}</span>
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{r.nutrient} · <span style={{ color: levelColor[r.level] }}>{r.level.toUpperCase()}</span></div>
-                  </div>
-                ))}
-              </div>
-              <div className="card mb-20" style={{ background: 'rgba(167,139,250,0.06)', border: '1px solid rgba(167,139,250,0.2)' }}>
-                <div className="section-title"> {t.phCorrection}</div>
-                <p style={{ fontSize: '13px', color: '#CBD5E1', lineHeight: 1.7 }}>{getLocalizedApiText(result.ph_recommendation, lang)}</p>
-              </div>
-              <div className="grid-2">
-                <div className="card card-accent-green" style={{ textAlign: 'center', padding: '20px' }}>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px', textTransform: 'uppercase' }}>{t.totalCost}</div>
-                  <div style={{ fontSize: '32px', fontWeight: 900, color: '#4ADE80', letterSpacing: '-1px' }}>₹{result.total_cost_inr.toLocaleString()}</div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>{form.area} ha</div>
+                <div style={{ padding: '12px 18px', background: '#F8FAF8', fontSize: '13px', color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  <strong>Organic:</strong> {result.organic_option} · <strong>Schedule:</strong> {result.application_schedule}
                 </div>
-                <div className="card">
-                  <div className="section-title"> {t.applySchedule}</div>
-                  {result.application_schedule.map((s, i) => (
-                    <div key={i} style={{ fontSize: '12px', padding: '6px 0', borderBottom: i < 2 ? '1px solid var(--border)' : 'none' }}>
-                      <div style={{ color: '#22D3EE', fontWeight: 600, marginBottom: '2px' }}>{s.timing}</div>
-                      <div style={{ color: '#94A3B8' }}>{s.apply}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="card" style={{ marginTop: '16px', background: 'rgba(74,222,128,0.06)', border: '1px solid rgba(74,222,128,0.2)' }}>
-                <div style={{ fontSize: '13px', color: '#4ADE80' }}> <strong>{t.organicAlt}:</strong> <span style={{ color: '#CBD5E1' }}>{getLocalizedApiText(result.organic_option, lang)}</span></div>
               </div>
             </div>
           )}
         </div>
       </div>
+
+      <ModuleLogsCard
+        title="Fertilizer Advisor Logs"
+        logs={logs}
+        onSelect={(log) => {
+          if (log.payload?.prescription) {
+            setResult(log.payload);
+            if (log.payload.inputs) {
+              setForm(f => ({ ...f, crop: log.crop || f.crop, ...log.payload.inputs }));
+            }
+          }
+        }}
+        onDelete={handleDeleteLog}
+      />
     </div>
   );
 }

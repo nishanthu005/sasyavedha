@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FiBell, FiCheck, FiGlobe, FiLock, FiSave, FiSettings } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
+import { getEnterpriseSettings, saveEnterpriseSettings } from '../context/api';
 import { RestrictedPage } from './TeamManagement';
+import { M3PageHero } from '../components/M3UI';
 
 export default function EnterpriseSettings() {
   const { user } = useAuth();
@@ -18,6 +20,14 @@ export default function EnterpriseSettings() {
   const [activeTab, setActiveTab] = useState('general');
   const [saved, setSaved] = useState(false);
 
+  useEffect(() => {
+    if (['owner', 'admin'].includes(user?.role)) {
+      getEnterpriseSettings().then(res => {
+        if (res.data?.settings) setSettings(res.data.settings);
+      }).catch(() => {});
+    }
+  }, [user]);
+
   const tabs = [
     { id: 'general', label: 'General', icon: FiSettings },
     { id: 'notifications', label: 'Notifications', icon: FiBell },
@@ -28,9 +38,12 @@ export default function EnterpriseSettings() {
   const updateField = (field, value) => setSettings(prev => ({ ...prev, [field]: value }));
   const updateNested = (group, field, value) => setSettings(prev => ({ ...prev, [group]: { ...prev[group], [field]: value } }));
 
-  const handleSave = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2200);
+  const handleSave = async () => {
+    try {
+      await saveEnterpriseSettings(settings);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2400);
+    } catch {}
   };
 
   if (!['owner', 'admin'].includes(user?.role)) {
@@ -52,19 +65,20 @@ export default function EnterpriseSettings() {
 
   return (
     <div className="fade-in">
-      <div className="page-header">
-        <div>
-          <div className="page-title">Enterprise Settings</div>
-          <div className="page-sub">Configure organization details, alerts, security, and integrations</div>
-        </div>
-        <button className="btn btn-blue" onClick={handleSave}>
-          <FiSave /> Save Settings
-        </button>
-      </div>
+      <M3PageHero
+        badge="Organization Configuration"
+        title="Enterprise Settings"
+        subtitle="Configure organization details, alerts, security, and integrations."
+        right={
+          <button type="button" className="landing-cta-primary" style={{ padding: '9px 18px', fontSize: '13.5px' }} onClick={handleSave}>
+            <FiSave size={15} /> Save Settings
+          </button>
+        }
+      />
 
-      {saved && <div className="card mb-20" style={{ borderColor: 'var(--green)', color: 'var(--green)' }}><FiCheck /> Settings saved successfully</div>}
+      {saved && <div className="m3-alert m3-alert-info"><FiCheck /> Settings saved to SQLite</div>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: '20px' }}>
+      <div className="settings-split">
         <div className="card" style={{ padding: '8px', alignSelf: 'start' }}>
           {tabs.map(tab => {
             const Icon = tab.icon;

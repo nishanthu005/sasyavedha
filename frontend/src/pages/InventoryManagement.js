@@ -1,22 +1,24 @@
-import React, { useMemo, useState } from 'react';
-import { FiBox, FiEdit2, FiPlus, FiSave, FiX } from 'react-icons/fi';
-
-const initialInventory = [
-  { id: 1, name: 'Organic Fertilizer NPK', category: 'Fertilizers', quantity: 500, unit: 'kg', status: 'In Stock', lastUpdated: '2026-05-10' },
-  { id: 2, name: 'Pesticide BioShield', category: 'Pesticides', quantity: 200, unit: 'L', status: 'In Stock', lastUpdated: '2026-05-08' },
-  { id: 3, name: 'Drip Irrigation Pipes', category: 'Equipment', quantity: 150, unit: 'm', status: 'Low Stock', lastUpdated: '2026-05-09' },
-  { id: 4, name: 'Seeds - Hybrid Wheat', category: 'Seeds', quantity: 1000, unit: 'kg', status: 'In Stock', lastUpdated: '2026-05-07' },
-  { id: 5, name: 'Soil Testing Kit', category: 'Tools', quantity: 25, unit: 'kits', status: 'Out of Stock', lastUpdated: '2026-05-05' },
-];
+import React, { useEffect, useMemo, useState } from 'react';
+import { FiBox, FiEdit2, FiPlus, FiSave, FiTrash2, FiX } from 'react-icons/fi';
+import { createInventoryItem, deleteInventoryItem, getInventory, updateInventory } from '../context/api';
+import { M3ErrorBanner, M3PageHero } from '../components/M3UI';
 
 const blankItem = { name: '', category: 'Fertilizers', quantity: '', unit: 'kg', status: 'In Stock' };
 const categories = ['Fertilizers', 'Pesticides', 'Equipment', 'Seeds', 'Tools'];
 
 export default function InventoryManagement() {
-  const [inventory, setInventory] = useState(initialInventory);
+  const [inventory, setInventory] = useState([]);
   const [formOpen, setFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState(blankItem);
+  const [error, setError] = useState('');
+
+  const load = () =>
+    getInventory()
+      .then(res => setInventory(res.data.items || []))
+      .catch(() => setError('Could not load inventory from backend.'));
+
+  useEffect(() => { load(); }, []);
 
   const stats = useMemo(() => ({
     total: inventory.length,
@@ -37,15 +39,26 @@ export default function InventoryManagement() {
     setFormOpen(true);
   };
 
-  const saveItem = (event) => {
+  const saveItem = async (event) => {
     event.preventDefault();
-    const payload = { ...form, quantity: Number(form.quantity), lastUpdated: new Date().toISOString().slice(0, 10) };
-    if (editingItem) {
-      setInventory(prev => prev.map(item => item.id === editingItem.id ? { ...item, ...payload } : item));
-    } else {
-      setInventory(prev => [{ ...payload, id: Date.now() }, ...prev]);
+    const payload = { ...form, quantity: Number(form.quantity) };
+    try {
+      if (editingItem) await updateInventory(editingItem.id, payload);
+      else await createInventoryItem(payload);
+      await load();
+      setFormOpen(false);
+    } catch {
+      setError('Failed to save inventory item.');
     }
-    setFormOpen(false);
+  };
+
+  const removeItem = async (itemId) => {
+    try {
+      await deleteInventoryItem(itemId);
+      await load();
+    } catch {
+      setError('Failed to delete inventory item.');
+    }
   };
 
   const statusClass = (status) => {
@@ -56,81 +69,111 @@ export default function InventoryManagement() {
 
   return (
     <div className="fade-in">
-      <div className="page-header">
-        <div>
-          <div className="page-title">Inventory & Resources</div>
-          <div className="page-sub">Track stock levels, tools, and farm resources</div>
+      <M3PageHero
+        badge="SQLite Persisted Stock"
+        title="Inventory & Resources"
+        subtitle="Track seeds, fertilizers, pesticides, and equipment across your enterprise."
+        right={
+          <button type="button" className="landing-cta-primary" style={{ padding: '9px 18px', fontSize: '13.5px' }} onClick={openAdd}>
+            <FiPlus size={15} /> Add Item
+          </button>
+        }
+      />
+
+      <M3ErrorBanner message={error} />
+
+      <div className="kpi-strip">
+        {[
+          { label: 'Total Items', value: stats.total, color: 'var(--md-sys-color-on-surface)' },
+          { label: 'In Stock', value: stats.inStock, color: 'var(--md-sys-color-primary)' },
+          { label: 'Low Stock', value: stats.lowStock, color: 'var(--md-sys-color-warning)' },
+          { label: 'Out of Stock', value: stats.outStock, color: 'var(--md-sys-color-error)' },
+        ].map(k => (
+          <div key={k.label} className="kpi-cell">
+            <span style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--md-sys-color-on-surface-variant)' }}>{k.label}</span>
+            <div className="stat-value" style={{ fontSize: '28px', color: k.color }}>{k.value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ padding: '14px 18px', borderBottom: '1px solid #EAECEA' }}>
+          <div className="section-title" style={{ marginBottom: 0 }}>Inventory Stock</div>
         </div>
-        <button className="btn btn-blue" onClick={openAdd}><FiPlus /> Add Inventory Item</button>
-      </div>
-
-      <div className="grid-4">
-        <div className="card"><div className="stat-value">{stats.total}</div><div className="stat-label">Total Items</div></div>
-        <div className="card"><div className="stat-value" style={{ color: 'var(--green)' }}>{stats.inStock}</div><div className="stat-label">In Stock</div></div>
-        <div className="card"><div className="stat-value" style={{ color: 'var(--orange)' }}>{stats.lowStock}</div><div className="stat-label">Low Stock</div></div>
-        <div className="card"><div className="stat-value" style={{ color: 'var(--red)' }}>{stats.outStock}</div><div className="stat-label">Out of Stock</div></div>
-      </div>
-
-      <div className="card">
-        <div className="section-title">Inventory Overview</div>
-        <div style={{ display: 'grid', gap: '12px' }}>
-          {inventory.map(item => (
-            <div key={item.id} className="soft-row" style={{ display: 'flex', justifyContent: 'space-between', gap: '16px', alignItems: 'center' }}>
+        <div>
+          {inventory.map((item, i) => (
+            <div
+              key={item.id}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: '14px',
+                alignItems: 'center',
+                padding: '14px 18px',
+                borderBottom: i < inventory.length - 1 ? '1px solid #F0F2F0' : 'none',
+                flexWrap: 'wrap',
+              }}
+            >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div className="icon-chip"><FiBox /></div>
+                <div className="icon-chip" style={{ width: '36px', height: '36px', borderRadius: '8px' }}><FiBox size={16} /></div>
                 <div>
-                  <div style={{ fontWeight: 800, marginBottom: '4px' }}>{item.name}</div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{item.category} / {item.quantity} {item.unit}</div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '4px' }}>Last updated {item.lastUpdated}</div>
+                  <div style={{ fontWeight: 700, fontSize: '14px' }}>{item.name}</div>
+                  <div style={{ fontSize: '12.5px', color: 'var(--md-sys-color-on-surface-variant)' }}>
+                    {item.category} · <strong>{item.quantity} {item.unit}</strong> · Updated {item.lastUpdated}
+                  </div>
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span className={`status-pill ${statusClass(item.status)}`}>{item.status}</span>
-                <button className="btn btn-secondary" onClick={() => openEdit(item)}><FiEdit2 /> Edit</button>
+                <button type="button" className="btn btn-outline" style={{ padding: '6px 10px', fontSize: '12px' }} onClick={() => openEdit(item)}>
+                  <FiEdit2 size={13} /> Edit
+                </button>
+                <button type="button" className="btn btn-outline" style={{ padding: '6px 10px', fontSize: '12px', color: 'var(--md-sys-color-error)' }} onClick={() => removeItem(item.id)}>
+                  <FiTrash2 size={13} />
+                </button>
               </div>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="card mt-20">
-        <div className="section-title">Inventory by Category</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-          {categories.map(category => {
-            const items = inventory.filter(item => item.category === category);
-            return (
-              <div key={category} className="soft-row">
-                <div style={{ fontWeight: 800, marginBottom: '8px' }}>{category}</div>
-                <div style={{ fontSize: '14px', color: 'var(--text-muted)' }}>{items.length} items</div>
-                <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '4px' }}>{items.filter(item => item.status === 'In Stock').length} in stock</div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
       {formOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.62)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <form className="card" onSubmit={saveItem} style={{ maxWidth: '500px', width: '92%' }}>
+        <div className="m3-modal-backdrop" onClick={() => setFormOpen(false)}>
+          <form className="m3-modal-dialog" onSubmit={saveItem} onClick={e => e.stopPropagation()} style={{ maxWidth: '480px', padding: '24px' }}>
             <div className="section-title">{editingItem ? 'Edit Inventory Item' : 'Add Inventory Item'}</div>
             <div style={{ display: 'grid', gap: '12px' }}>
-              <input className="input" placeholder="Item name" value={form.name} onChange={e => setForm(prev => ({ ...prev, name: e.target.value }))} required />
-              <select className="select" value={form.category} onChange={e => setForm(prev => ({ ...prev, category: e.target.value }))}>
-                {categories.map(category => <option key={category}>{category}</option>)}
-              </select>
-              <div className="grid-2" style={{ marginBottom: 0 }}>
-                <input className="input" type="number" min="0" placeholder="Quantity" value={form.quantity} onChange={e => setForm(prev => ({ ...prev, quantity: e.target.value }))} required />
-                <input className="input" placeholder="Unit" value={form.unit} onChange={e => setForm(prev => ({ ...prev, unit: e.target.value }))} required />
+              <div>
+                <label>Item Name</label>
+                <input className="input" placeholder="Item name" value={form.name} onChange={e => setForm(prev => ({ ...prev, name: e.target.value }))} required />
               </div>
-              <select className="select" value={form.status} onChange={e => setForm(prev => ({ ...prev, status: e.target.value }))}>
-                <option>In Stock</option>
-                <option>Low Stock</option>
-                <option>Out of Stock</option>
-              </select>
+              <div>
+                <label>Category</label>
+                <select className="select" value={form.category} onChange={e => setForm(prev => ({ ...prev, category: e.target.value }))}>
+                  {categories.map(category => <option key={category}>{category}</option>)}
+                </select>
+              </div>
+              <div className="grid-2" style={{ marginBottom: 0 }}>
+                <div>
+                  <label>Quantity</label>
+                  <input className="input" type="number" min="0" value={form.quantity} onChange={e => setForm(prev => ({ ...prev, quantity: e.target.value }))} required />
+                </div>
+                <div>
+                  <label>Unit</label>
+                  <input className="input" value={form.unit} onChange={e => setForm(prev => ({ ...prev, unit: e.target.value }))} required />
+                </div>
+              </div>
+              <div>
+                <label>Status</label>
+                <select className="select" value={form.status} onChange={e => setForm(prev => ({ ...prev, status: e.target.value }))}>
+                  <option>In Stock</option>
+                  <option>Low Stock</option>
+                  <option>Out of Stock</option>
+                </select>
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: '8px', marginTop: '16px', justifyContent: 'flex-end' }}>
-              <button type="button" className="btn btn-secondary" onClick={() => setFormOpen(false)}><FiX /> Cancel</button>
-              <button type="submit" className="btn btn-blue"><FiSave /> Save Item</button>
+            <div style={{ display: 'flex', gap: '8px', marginTop: '18px', justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-outline" onClick={() => setFormOpen(false)}><FiX size={14} /> Cancel</button>
+              <button type="submit" className="btn btn-green"><FiSave size={14} /> Save Item</button>
             </div>
           </form>
         </div>

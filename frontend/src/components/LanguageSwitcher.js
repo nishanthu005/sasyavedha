@@ -8,7 +8,9 @@ export default function LanguageSwitcher() {
   const ref = useRef();
 
   useEffect(() => {
-    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const handler = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, []);
@@ -18,26 +20,26 @@ export default function LanguageSwitcher() {
   return (
     <div ref={ref} style={{ position: 'relative', userSelect: 'none' }}>
       <button
+        type="button"
         onClick={() => setOpen(o => !o)}
         style={{
-          display: 'flex',
+          display: 'inline-flex',
           alignItems: 'center',
-          gap: '7px',
-          background: 'var(--sidebar-hover)',
-          border: '1px solid rgba(54,194,117,0.25)',
-          padding: '8px 12px',
-          color: 'var(--text)',
+          gap: '8px',
+          background: 'var(--md-sys-color-surface-container-lowest)',
+          border: '1px solid var(--md-sys-color-outline-variant)',
+          borderRadius: 'var(--radius-pill)',
+          padding: '8px 14px',
+          color: 'var(--md-sys-color-on-surface)',
           cursor: 'pointer',
           fontSize: '13px',
-          fontWeight: 700,
+          fontWeight: 600,
           fontFamily: 'inherit',
         }}
       >
-        <FiGlobe size={15} />
+        <FiGlobe size={15} color="var(--md-sys-color-primary)" />
         <span>{current.name}</span>
-        <span style={{ color: 'var(--text-muted)', display: 'inline-flex' }}>
-          {open ? <FiChevronUp size={13} /> : <FiChevronDown size={13} />}
-        </span>
+        {open ? <FiChevronUp size={14} /> : <FiChevronDown size={14} />}
       </button>
 
       {open && (
@@ -45,40 +47,47 @@ export default function LanguageSwitcher() {
           position: 'absolute',
           top: 'calc(100% + 8px)',
           right: 0,
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          minWidth: '170px',
-          overflow: 'hidden',
-          boxShadow: '0 16px 40px rgba(0,0,0,0.35)',
+          background: 'var(--md-sys-color-surface-container-lowest)',
+          border: '1px solid var(--md-sys-color-outline-variant)',
+          borderRadius: '18px',
+          minWidth: '185px',
+          padding: '6px',
+          boxShadow: 'var(--shadow-3)',
           zIndex: 999,
-          animation: 'fadeIn 0.15s ease',
+          animation: 'dropdownIn 0.16s var(--ease-expressive)',
         }}>
-          {Object.entries(translations).map(([code, tr]) => (
-            <button
-              key={code}
-              onClick={() => { setLang(code); setOpen(false); }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                width: '100%',
-                padding: '11px 14px',
-                background: lang === code ? 'var(--sidebar-active)' : 'transparent',
-                border: 'none',
-                borderBottom: '1px solid var(--border)',
-                color: lang === code ? 'var(--green)' : 'var(--text-muted)',
-                fontSize: '13px',
-                fontWeight: lang === code ? 800 : 500,
-                cursor: 'pointer',
-                textAlign: 'left',
-                fontFamily: 'inherit',
-              }}
-            >
-              <span style={{ fontSize: '11px', fontWeight: 900, minWidth: '24px', textTransform: 'uppercase' }}>{code}</span>
-              <span>{tr.name}</span>
-              {lang === code && <FiCheck style={{ marginLeft: 'auto' }} size={14} />}
-            </button>
-          ))}
+          {Object.entries(translations).map(([code, tr]) => {
+            const selected = lang === code;
+            return (
+              <button
+                key={code}
+                type="button"
+                onClick={() => { setLang(code); setOpen(false); }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '12px',
+                  background: selected ? 'var(--md-sys-color-secondary-container)' : 'transparent',
+                  border: 'none',
+                  color: selected ? 'var(--md-sys-color-on-secondary-container)' : 'var(--md-sys-color-on-surface)',
+                  fontSize: '13px',
+                  fontWeight: selected ? 700 : 500,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  fontFamily: 'inherit',
+                }}
+              >
+                <span style={{ fontSize: '11px', fontWeight: 800, minWidth: '24px', textTransform: 'uppercase', color: 'var(--md-sys-color-primary)' }}>
+                  {code}
+                </span>
+                <span>{tr.name}</span>
+                {selected && <FiCheck style={{ marginLeft: 'auto' }} size={14} />}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

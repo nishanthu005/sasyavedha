@@ -62,6 +62,8 @@ export const AuthProvider = ({ children }) => {
       const data = await response.json();
 
       if (response.ok && data.success) {
+        localStorage.removeItem('sasyavedha_dashboard_cache');
+        localStorage.removeItem('sasyavedha_dashboard_cache_at');
         setUser(data.user);
         setIsAuthenticated(true);
         localStorage.setItem(TOKEN_KEY, data.session_token);
@@ -75,17 +77,19 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const signup = async (username, email, password) => {
+  const signup = async (username, email, password, accountType = 'farmer', organization = '') => {
     try {
       const response = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, email, password }),
+        body: JSON.stringify({ username, email, password, account_type: accountType, organization }),
       });
 
       const data = await response.json();
 
       if (response.ok && data.success) {
+        localStorage.removeItem('sasyavedha_dashboard_cache');
+        localStorage.removeItem('sasyavedha_dashboard_cache_at');
         setUser(data.user);
         setIsAuthenticated(true);
         localStorage.setItem(TOKEN_KEY, data.session_token);
@@ -115,6 +119,8 @@ export const AuthProvider = ({ children }) => {
     setIsAuthenticated(false);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
+    localStorage.removeItem('sasyavedha_dashboard_cache');
+    localStorage.removeItem('sasyavedha_dashboard_cache_at');
   };
 
   const value = {

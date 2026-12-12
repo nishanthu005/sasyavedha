@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { LineChart, Line, BarChart, Bar, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend, Area, AreaChart } from 'recharts';
+import { deleteModuleHistory, getModuleHistory, saveModuleHistory } from '../context/api';
 import { useLang } from '../context/LanguageContext';
 import { getCropLabel } from '../context/cropLocalization';
 import { climateLabel } from '../context/climateLocalization';
+import { M3PageHero, ModuleLogsCard } from '../components/M3UI';
 
 export default function ClimateSimulation() {
   const { t, lang } = useLang();
@@ -10,7 +12,11 @@ export default function ClimateSimulation() {
   const [selectedScenario, setSelectedScenario] = useState('moderate');
   const [timeHorizon, setTimeHorizon] = useState('2050');
   const [simulationData, setSimulationData] = useState(null);
+  const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(false);
+
+  const loadLogs = () => getModuleHistory('climate').then(r => setLogs(r.data.logs || [])).catch(() => {});
+  useEffect(() => { loadLogs(); }, []);
   const [customScenario, setCustomScenario] = useState({
     temperature: 0,
     rainfall: 0,
@@ -76,7 +82,7 @@ export default function ClimateSimulation() {
     }
   };
 
-  const runSimulation = async () => {
+  const runSimulation = async (persist = false) => {
     setLoading(true);
     
     // Simulate API call delay
@@ -186,37 +192,56 @@ export default function ClimateSimulation() {
       impact: 'resourceUse'
     });
 
-    setSimulationData({
+    const nextSim = {
       yearlyProjections: yearlyData,
       impactComparison: impactData,
       recommendations,
       scenario: scenario,
-      crop: selectedCrop
-    });
-    
+      crop: selectedCrop,
+      timeHorizon,
+    };
+    setSimulationData(nextSim);
+
+    if (persist) {
+      const yieldMetric = impactData[0];
+      await saveModuleHistory({
+        module: 'climate',
+        crop: selectedCrop,
+        summary: `${scenario.name} · ${timeHorizon} · Yield ${yieldMetric.future} t/ha (${yieldMetric.change}%)`,
+        payload: nextSim,
+      }).catch(() => {});
+      loadLogs();
+    }
+
     setLoading(false);
   };
 
   useEffect(() => {
-    runSimulation();
+    runSimulation(false);
   }, [selectedCrop, selectedScenario, timeHorizon]);
+
+  const handleDeleteLog = async (id) => {
+    await deleteModuleHistory(id).catch(() => {});
+    loadLogs();
+  };
 
   return (
     <div className="fade-in">
-      <div className="page-header">
-        <div>
-          <div className="page-title"> {climateLabel('title', lang)}</div>
-          <div className="page-sub">{climateLabel('subtitle', lang)}</div>
-        </div>
-        <button className="btn btn-blue" onClick={runSimulation} disabled={loading}>
-          {loading ? ` ${climateLabel('simulate', lang)}` : ` ${climateLabel('run', lang)}`}
-        </button>
-      </div>
+      <M3PageHero
+        badge="IPCC AR6 Projections"
+        title={climateLabel('title', lang)}
+        subtitle={climateLabel('subtitle', lang)}
+        right={
+          <button type="button" className="landing-cta-primary" style={{ padding: '9px 18px', fontSize: '13.5px' }} onClick={() => runSimulation(true)} disabled={loading}>
+            {loading ? climateLabel('simulate', lang) : climateLabel('run', lang)}
+          </button>
+        }
+      />
 
       {/* Control Panel */}
       <div className="card mb-20">
-        <div className="section-title"> {climateLabel('parameters', lang)}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
+        <div className="section-title">{climateLabel('parameters', lang)}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px' }}>
           <div>
             <label>{t.selectCrop}</label>
             <select className="select" value={selectedCrop} onChange={(e) => setSelectedCrop(e.target.value)}>
@@ -362,10 +387,10 @@ export default function ClimateSimulation() {
             <div className="section-title"> {climateLabel('projections', lang)} ({timeHorizon})</div>
             <ResponsiveContainer width="100%" height={400}>
               <LineChart data={simulationData.yearlyProjections}>
-                <CartesianGrid stroke="#1E293B" strokeDasharray="4 4" />
-                <XAxis dataKey="year" stroke="#64748B" />
-                <YAxis yAxisId="left" stroke="#64748B" />
-                <YAxis yAxisId="right" orientation="right" stroke="#64748B" />
+                <CartesianGrid stroke="#C1C9BE" strokeDasharray="4 4" />
+                <XAxis dataKey="year" stroke="#414941" />
+                <YAxis yAxisId="left" stroke="#414941" />
+                <YAxis yAxisId="right" orientation="right" stroke="#414941" />
                 <Tooltip />
                 <Legend />
                 <Line yAxisId="left" type="monotone" dataKey="yield" stroke="#4ADE80" strokeWidth={2} name={climateLabel('yieldSeries', lang)} />
@@ -381,9 +406,9 @@ export default function ClimateSimulation() {
               <div className="section-title"> {climateLabel('environmental', lang)}</div>
               <ResponsiveContainer width="100%" height={300}>
                 <AreaChart data={simulationData.yearlyProjections}>
-                  <CartesianGrid stroke="#1E293B" strokeDasharray="4 4" />
-                  <XAxis dataKey="year" stroke="#64748B" />
-                  <YAxis stroke="#64748B" />
+                  <CartesianGrid stroke="#C1C9BE" strokeDasharray="4 4" />
+                  <XAxis dataKey="year" stroke="#414941" />
+                  <YAxis stroke="#414941" />
                   <Tooltip />
                   <Legend />
                   <Area type="monotone" dataKey="temperature" stackId="1" stroke="#EF4444" fill="#EF4444" fillOpacity={0.6} name={`${climateLabel('temperature', lang)} (°C)`} />
@@ -395,17 +420,17 @@ export default function ClimateSimulation() {
             <div className="card">
               <div className="section-title"> {climateLabel('multiFactor', lang)}</div>
               <ResponsiveContainer width="100%" height={300}>
-                <RadarChart data={[
+                <RadarChart outerRadius="62%" margin={{ top: 16, right: 38, bottom: 16, left: 38 }} data={[
                   { factor: climateLabel('temperature', lang), impact: Math.abs(simulationData.scenario.temp * 10), fullMark: 50 },
                   { factor: climateLabel('rainfall', lang), impact: Math.abs(simulationData.scenario.rainfall * 0.8), fullMark: 50 },
                   { factor: climateLabel('co2', lang), impact: Math.abs(simulationData.scenario.co2 * 0.05), fullMark: 50 },
                   { factor: climateLabel('yieldChange', lang), impact: Math.abs(parseFloat(simulationData.impactComparison[0].change)), fullMark: 50 },
                   { factor: climateLabel('waterStress', lang), impact: Math.abs(parseFloat(simulationData.impactComparison[1].change)), fullMark: 50 }
                 ]}>
-                  <PolarGrid stroke="#1E293B" />
-                  <PolarAngleAxis dataKey="factor" stroke="#64748B" />
-                  <PolarRadiusAxis stroke="#64748B" />
-                  <Radar name={climateLabel('impactLevel', lang)} dataKey="impact" stroke="#8B5CF6" fill="#8B5CF6" fillOpacity={0.6} />
+                  <PolarGrid stroke="#C1C9BE" />
+                  <PolarAngleAxis dataKey="factor" stroke="#414941" tick={{ fontSize: 11 }} />
+                  <PolarRadiusAxis stroke="#414941" tick={{ fontSize: 10 }} />
+                  <Radar name={climateLabel('impactLevel', lang)} dataKey="impact" stroke="#6D28D9" fill="#6D28D9" fillOpacity={0.38} />
                 </RadarChart>
               </ResponsiveContainer>
             </div>
@@ -414,7 +439,7 @@ export default function ClimateSimulation() {
           {/* Adaptation Recommendations */}
           <div className="card">
             <div className="section-title"> {climateLabel('recommendations', lang)}</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: '16px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
               {simulationData.recommendations.map((rec, index) => (
                 <div key={index} style={{
                   padding: '16px',
@@ -460,6 +485,13 @@ export default function ClimateSimulation() {
           </div>
         </>
       )}
+
+      <ModuleLogsCard
+        title="Climate Simulation Logs"
+        logs={logs}
+        onSelect={(log) => { if (log.payload?.yearlyProjections) setSimulationData(log.payload); }}
+        onDelete={handleDeleteLog}
+      />
     </div>
   );
 }
